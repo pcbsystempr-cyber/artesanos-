@@ -1,150 +1,105 @@
 # 🧶 Organización de Artesanos y Empresarios Juveniles PCB
 
-Aplicación web full stack para un **Organización de Artesanos y Empresarios Juveniles PCB**, inspirada en la
-artesanía y cultura puertorriqueña. Incluye sitio público, panel de administración con
-CRUD completo y un portal exclusivo para artesanos, con persistencia en base de datos.
+Aplicación web **estática** (HTML/CSS/JS) para la Organización de Artesanos y Empresarios
+Juveniles PCB. Incluye sitio público, panel de administración con CRUD completo y un portal
+exclusivo para artesanos. **No necesita servidor propio**: el navegador se conecta
+directamente a Supabase con `@supabase/supabase-js`, y la seguridad la aplica Postgres
+mediante **Row Level Security (RLS)**.
 
-## ✨ Características
+## 🏗️ Arquitectura
 
-- **Sitio público** (HTML/CSS/JS puro): Inicio (hero), Banner de anuncios, Información
-  del programa, Requisitos, Artesanos actuales (con buscador), Artesanos anteriores
-  (galería histórica) y Galería de fotos.
-- **Modo oscuro** persistente y **diseño responsivo** (móvil/tablet/escritorio).
-- **Animaciones suaves** y accesibilidad básica.
-- **Panel de administración** (`/admin`): login seguro (JWT) y CRUD completo
-  (Crear, Editar, Eliminar, Guardar) para todas las secciones.
-- **Portal de artesanos** (`/portal`): login protegido con información de la feria,
-  mapa embebido, avisos, descarga de documentos y calendario de actividades.
-- **Autenticación** con JWT + bcrypt para administradores y artesanos.
-- **Subida de imágenes y documentos** (multer).
-- **Optimización SEO** (meta tags, Open Graph) en la página pública.
+```
+Navegador (index / admin / portal)
+   │  window.supabase.createClient(...)   (supabase.min.js desde jsDelivr)
+   ▼
+Supabase
+   ├─ Auth      → login (email/contraseña) y sesión JWT
+   ├─ PostgREST → tablas con RLS (lectura pública / miembros, escritura solo admin)
+   └─ Storage   → buckets públicos `photos` y `documents` (subida solo admin)
+```
 
-## 🛠️ Tecnologías
-
-- Frontend: HTML5, CSS3, JavaScript moderno (ES6+)
-- Backend: Node.js + Express
-- Base de datos: PostgreSQL (driver `pg`)
-- Autenticación: JSON Web Tokens (`jsonwebtoken`) + `bcryptjs`
+| Antes (Express)                         | Ahora                                         |
+|-----------------------------------------|-----------------------------------------------|
+| `server.js` + rutas `/api/*`            | `supabase/supabaseClient.js` (`db`, `api`)     |
+| `pg` Pool (`supabase/db.js`)            | supabase-js (PostgREST)                        |
+| JWT + bcrypt (`supabase/auth.js`)       | Supabase Auth + tabla `profiles` (rol)         |
+| Middlewares `requireAdmin/Artisan`      | Políticas RLS (`supabase/policies.sql`)        |
+| `multer` + service key                  | `supabase.storage.upload()` + políticas Storage|
+| `setup.js` / `npm run db:*`             | SQL Editor de Supabase                         |
+| `.env` en el servidor                   | `env.js` (público) generado en el build        |
 
 ## 📁 Estructura
 
-Todos los archivos viven en la carpeta principal del proyecto. Lo único
-separado son `uploads/` (contenido subido en runtime) y `node_modules/`.
-
 ```
-Artesanos/
-├── index.html          # Sitio público
-├── admin.html          # Panel de administración
-├── portal.html         # Portal de artesanos
-├── styles.css          # Estilos del sitio público
-├── admin.css           # Estilos del panel admin
-├── portal.css          # Estilos del portal
-├── main.js             # Lógica del sitio público
-├── admin.js            # Lógica del panel admin
-├── portal.js           # Lógica del portal
-├── supabaseClient.js   # ⭐ Toda la configuración y lógica de Supabase
-├── auth.js             # JWT + bcrypt
-├── db.js               # Pool de PostgreSQL (compatible con Supabase)
-├── server.js           # Servidor Express + API REST
-├── setup.js            # Crea usuarios por defecto
-├── schema.sql          # Crea tablas, triggers y RLS (para Supabase)
-├── seed.sql            # Datos de ejemplo
-├── users.sql           # Usuarios por defecto (admin / artesano)
-├── package.json
-├── .env                # Variables de entorno (SUPABASE_* , DB_* , JWT_SECRET)
-└── uploads/            # Imágenes y documentos subidos
+├── index.html / admin.html / portal.html
+├── styles.css / admin.css / portal.css
+├── main.js / admin.js / portal.js     # Lógica (scripts clásicos)
+├── env.js                             # URL + anon key (públicas)
+├── supabase/
+│   ├── supabaseClient.js              # ⭐ Cliente Supabase del navegador
+│   ├── schema.sql                     # Tablas (+ profiles)
+│   ├── policies.sql                   # RLS, roles y Storage
+│   ├── seed.sql                       # Datos de ejemplo
+│   └── users.sql                      # Asignar roles a usuarios
+├── uploads/                           # PDFs de ejemplo (estáticos)
+├── scripts/build-env.mjs              # Build sin dependencias → dist/
+├── vercel.json / netlify.toml
+└── .github/workflows/deploy-pages.yml
 ```
 
-## 🚀 Instalación
+## 🚀 Puesta en marcha
 
-### 1. Requisitos
-- Node.js 18+
-- PostgreSQL
+### 1. Supabase (una sola vez)
+En **SQL Editor**, ejecuta en orden:
+1. `supabase/schema.sql`
+2. `supabase/policies.sql`
+3. `supabase/seed.sql` (opcional)
 
-### 2. Dependencias
-```bash
-npm install
-```
+Luego, en **Authentication → Users → Add user** crea (con *Auto Confirm*):
+- `admin@artesanos.local`
+- `artesano@artesanos.local`
 
-### 3. Base de datos (Supabase)
-Toda la configuración e instrucciones de Supabase están en `supabaseClient.js`.
-Para crear el esquema, insertar datos de ejemplo y crear usuarios:
+Ejecuta `supabase/users.sql` para asignarles los roles `admin` y `artisan`.
+En **Authentication → Providers → Email** desactiva *Allow new users to sign up*.
 
-```bash
-npm run db:schema   # crea tablas, triggers y políticas RLS
-npm run db:seed     # inserta datos de ejemplo
-npm run db:users    # crea usuarios admin / artesano
-```
+En la web se entra con el usuario corto (`admin`, `artesano`) o con el email completo.
 
-Estos comandos usan la conexión PostgreSQL de Supabase. Define en tu `.env`:
-```
-SUPABASE_URL=https://TU-PROYECTO.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx
-SUPABASE_SECRET_KEY=sb_secret_xxx
-DATABASE_URL=postgresql://postgres:[DB_PASSWORD]@db.TU-PROYECTO.supabase.co:5432/postgres
-```
-Si no defines `DATABASE_URL`, se deriva usando `DB_PASSWORD` del dashboard de Supabase.
+### 2. Configuración
+Edita `env.js` con la URL y la clave **anon/publishable** de tu proyecto
+(Project Settings → API). Nunca uses la `service_role` / `sb_secret_`.
 
-> El backend (`db.js`) usa el driver `pg` apuntando a `DATABASE_URL`, por lo
-> que funciona igual con PostgreSQL local o con Supabase.
+### 3. Probar en local
+Abre `index.html` (o `admin.html` / `portal.html`) con doble clic: los scripts son
+normales (no módulos) y supabase-js se carga desde jsDelivr, así que no hace falta
+servidor. También funciona con cualquier servidor estático (*Live Server*,
+`python -m http.server 8080`).
 
-### 4. Configuración
-Edita el archivo `.env` (ya existe en la raíz) con tus valores:
-```
-SUPABASE_URL=https://TU-PROYECTO.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx
-SUPABASE_SECRET_KEY=sb_secret_xxx
-DATABASE_URL=postgresql://postgres:[DB_PASSWORD]@db.TU-PROYECTO.supabase.co:5432/postgres
-JWT_SECRET=cambia_este_secreto_en_produccion
-ADMIN_USER=admin
-ADMIN_PASSWORD=admin123
-ARTISAN_USER=artesano
-ARTISAN_PASSWORD=artesano123
-```
-Ajusta `DATABASE_URL`/`DB_PASSWORD`, `JWT_SECRET` y las credenciales por defecto.
+Orden de carga en cada página: `supabase.min.js` (CDN) → `env.js` →
+`supabase/supabaseClient.js` → `main.js` / `admin.js` / `portal.js`.
 
-### 5. Usuarios por defecto
-```bash
-npm run setup
-```
-Crea/actualiza los usuarios:
-- **Admin:** `admin` / `admin123`
-- **Artesano:** `artesano` / `artesano123`
+### 4. Desplegar
+| Plataforma    | Pasos |
+|---------------|-------|
+| **Vercel**    | Importa el repo. `vercel.json` ya define build y `dist/`. Variables: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `AUTH_EMAIL_DOMAIN`. |
+| **Netlify**   | Importa el repo. `netlify.toml` ya define build y `dist/`. Mismas variables en *Site settings → Environment variables*. |
+| **GitHub Pages** | Settings → Pages → Source: *GitHub Actions*. Crea las mismas como *Actions Variables*. El workflow `deploy-pages.yml` despliega al hacer push a `main`. |
 
-> ⚠️ Cambia estas credenciales y el `JWT_SECRET` en producción.
+Si no defines variables, se usa el `env.js` del repositorio.
 
-### 6. Ejecutar
-```bash
-npm start
-```
-Abre:
-- Sitio público: http://localhost:3000/
-- Panel admin:  http://localhost:3000/admin
-- Portal:       http://localhost:3000/portal
+## 🔐 Permisos (RLS)
 
-## 🔌 API REST (resumen)
-
-| Recurso           | Métodos                         | Acceso        |
-|-------------------|---------------------------------|---------------|
-| `/api/login`      | POST                            | Público       |
-| `/api/me`         | GET                             | Token         |
-| `/api/announcements` | GET / POST / PUT / DELETE    | GET público, resto admin |
-| `/api/program-info`  | GET / PUT                     | GET público, PUT admin |
-| `/api/requirements` | GET / POST / PUT / DELETE     | GET público, resto admin |
-| `/api/artisans`   | GET / POST / PUT / DELETE       | GET público, resto admin |
-| `/api/alumni`     | GET / POST / PUT / DELETE       | GET público, resto admin |
-| `/api/gallery`    | GET / POST / DELETE             | GET público, resto admin |
-| `/api/craft-fair` | GET / PUT                        | GET público, PUT admin |
-| `/api/artisan-notices` | GET / POST / DELETE        | GET público, resto admin |
-| `/api/documents`  | GET / POST / DELETE             | GET público, resto admin |
-| `/api/activities` | GET / POST / DELETE             | GET público, resto admin |
+| Tabla | Lectura | Escritura |
+|-------|---------|-----------|
+| announcements, program_info, requirements, alumni, gallery | Pública | Admin |
+| artisans | Pública (solo `is_active`), admin ve todos | Admin |
+| craft_fair, artisan_notices, documents, activities | Artesano o admin | Admin |
+| profiles | Cada usuario su perfil; admin todos | Nadie desde el cliente |
+| Storage `photos` / `documents` | Pública (URL) | Admin |
 
 ## 📝 Notas
-
-- Las imágenes se optimizan con `loading="lazy"`.
-- El buscador de artesanos filtra por nombre y especialidad en el cliente.
 - Toda la entrada de usuario se escapa para evitar XSS en el render.
-- En Supabase Storage debes crear el bucket `documents` (junto a `photos`) para alojar los archivos subidos desde el panel de administración. Ambos buckets deben tener la política RLS adecuada para permitir subidas desde el backend usando la service key.
+- Las imágenes se redimensionan en el navegador (máx. 1200 px) antes de subirse.
+- Los archivos de `documents` son públicos por URL (como antes). Si deben ser privados,
+  ver la sección de seguridad en la documentación de migración.
 
 © Organización de Artesanos y Empresarios Juveniles PCB · Puerto Rico 🇵🇷
-# Artesanos
